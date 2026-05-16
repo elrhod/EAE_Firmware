@@ -14,8 +14,8 @@ CXX      := g++
 CXXFLAGS := -std=c++17 -Wall -Wextra -Wpedantic -O2
 
 TARGET   := cooling_loop
-SRCS     := main.cpp controller.cpp
-HDRS     := controller.h sensors.h actuators.h
+SRCS     := main.cpp controller.cpp pid.cpp
+HDRS     := controller.h sensors.h actuators.h pid.h
 
 $(TARGET): $(SRCS) $(HDRS)
 	$(CXX) $(CXXFLAGS) -o $(TARGET) $(SRCS)

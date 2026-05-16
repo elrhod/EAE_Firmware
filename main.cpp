@@ -86,7 +86,7 @@ int main()
     Controller controller;
     SensorInputs sensors;
     static const int num_of_steps = sizeof(scenario) / sizeof(scenario[0]);
-    std::cout << "===== INITIATING TEMPERATURA CONTROL SYSTEM SIMULATION ====\n";
+    std::cout << "===== INITIATING TEMPERATURE CONTROL SYSTEM SIMULATION ====\n";
     for (int t = 0; t <= num_of_steps; t += 1)
     {
         // Update emulated sensor inputs from the scenario script

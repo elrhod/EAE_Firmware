@@ -1,9 +1,16 @@
+///////////////////////////////////////
+// File   : controller.cpp
+// Author : Eduardo Rhod
+// Date   : 2025-05
+// Brief  : Implementation of the controller for the cooling system.
+
 #include "controller.h"
 #include <iostream>
 #include <cmath> 
 
 Controller::Controller()
     : outputs_{ false, 0, false }   /*pump_on=false, fan_percentage= 0, fail_led=false */
+    , pid_(2.0f, 0.1f, 0.5f)  // Using some default values just in case user does not set them
 {}
 
 // updateState
@@ -34,7 +41,7 @@ void Controller::updateState(const SensorInputs& sensors)
         state_ = ControllerState::STOPPED;
     }
 
-    // Only print when the state actually changed
+    // Only print when the state changed
     if (state_ != prev_state_)
     {
         std::cout << "==================== STATE CHANGED ====================\n"
@@ -51,32 +58,33 @@ void Controller::updateOutputs(const SensorInputs& sensors) {
         // Exception: if a fault is active, run the fan at max speed
         outputs_.pump_on = false;
         outputs_.fan_percentage = hasFault(sensors) ? 100 : 0;
+        outputs_.fail_led = hasFault(sensors);
         break;
 
     case ControllerState::RUNNING:
         // Pump is on and the fan needs to be controlled
         outputs_.pump_on = true;
 
-        // Fan speed is proportional to temperature after a certain temperature. 
-        // It ramps linearly from 0% at FAN_START up to 100% at FAN_FULL then stays at 100% above that.
-        outputs_.fan_percentage = temperatureToFanSpeed(sensors.temp_c);
+        // Fan speed is using PID controller to update its value
+        outputs_.fan_percentage = static_cast<uint8_t>(pid_.compute(SETPOINT_C, sensors.temp_c, 1.0f));
+        outputs_.fail_led = false;
         break;
 
     case ControllerState::FAULT:
         if (!sensors.level_ok) 
         {
-            // Cooland leaking detected running the pump dry can be a problem.
+            // Water leaking detected running the pump dry can be a problem.
             // Turn the pump off and the fan to 100%.
             outputs_.pump_on = false;
             outputs_.fan_percentage = 100;
         } 
-        else // this is the other fault 
+        else // this is the other fault = Over-temp
         {
-            // Over-temp (coolant still present)
             // Fan at full speed.
             outputs_.pump_on = true;
             outputs_.fan_percentage = 100;
         }
+        outputs_.fail_led = true;
         break;
     }
 }

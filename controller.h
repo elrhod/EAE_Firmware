@@ -8,7 +8,12 @@
 
 #include "sensors.h"
 #include "actuators.h"
+#include "pid.h"
 #include <string>
+
+
+// PID controller setpoint used as default if it is not provided by the user.
+#define SETPOINT_C 60.0f
 
 enum class ControllerState
 {
@@ -25,7 +30,7 @@ private:
     ControllerState state_          { ControllerState::STOPPED };
     ControllerState prev_state_     { ControllerState::STOPPED }; 
     ActuatorOutputs outputs_        { false, 0, false };
-
+    Pid pid_;
 public:
     Controller();
 
