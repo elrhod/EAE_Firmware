@@ -57,7 +57,20 @@ void Controller::updateOutputs(const SensorInputs& sensors) {
         // System is stopped – pump always off.
         // Exception: if a fault is active, run the fan at max speed
         outputs_.pump_on = false;
-        outputs_.fan_percentage = hasFault(sensors) ? 100 : 0;
+
+        if (hasFault(sensors))
+        {
+            outputs_.fan_percentage = 100;
+        }
+        else if (sensors.temp_c > AMBIENT_TEMP_C + 5.0f)  // still warm
+        {
+            outputs_.fan_percentage = 80;  // run fan at 80% speed to cool down
+        }
+        else
+        {
+            outputs_.fan_percentage = 0;   // cool enough, fan off        
+        }
+
         outputs_.fail_led = hasFault(sensors);
         break;
 

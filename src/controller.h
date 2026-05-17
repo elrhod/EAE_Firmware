@@ -14,6 +14,7 @@
 
 // PID controller setpoint used as default if it is not provided by the user.
 #define SETPOINT_C 60.0f
+#define AMBIENT_TEMP_C  25.0f
 
 enum class ControllerState
 {

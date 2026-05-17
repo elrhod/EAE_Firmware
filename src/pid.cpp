@@ -18,7 +18,7 @@ float Pid::compute(float setpoint, float current_temp, float dt)
     float error, P, I, D, output, fan_speed;
 
     // error first
-    error = setpoint - current_temp;
+    error = current_temp - setpoint;
     // Proportional part
     P = kp_ * error;
     // Integral part
