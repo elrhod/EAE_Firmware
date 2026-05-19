@@ -31,12 +31,15 @@ private:
     ControllerState state_          { ControllerState::STOPPED };
     ControllerState prev_state_     { ControllerState::STOPPED }; 
     ActuatorOutputs outputs_        { false, 0, false };
+    float setpoint_                 { SETPOINT_C };
+
     Pid pid_;
 public:
-    Controller();
+    Controller(float kp, float ki, float kd);
 
     ControllerState state() const { return state_; }
     const ActuatorOutputs& outputs() const { return outputs_; }
+    void setSetpoint(float setpoint) { setpoint_ = setpoint; }
     void updateState(const SensorInputs& sensors); // Call once per control cycle
     void updateOutputs(const SensorInputs& sensors); // Call once per control cycle
     static uint8_t temperatureToFanSpeed(float temperature_c); // fan speed controlled by the temperature

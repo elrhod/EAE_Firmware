@@ -24,6 +24,7 @@
 #include <chrono>
 #include <thread>
 #include "controller.h" 
+#include <CLI/CLI.hpp>
 
 // Simulation parameters
 #define SIMULATION_DURATION_S   280      // Total simulation duration (seconds)
@@ -41,16 +42,16 @@ struct SimulationScenario {
 static const SimulationScenario scenario[] = {
     //  t_start  heat_load_w   ignition_on    level_ok  description
     {      0,      0.0f,       false,         true,     "Cold start: system off, ambient temperature"           },
-    {      5,    400.0f,       true,          true,     "Ignition ON: nominal cruise load 50W"                  },
-    {     30,    600.0f,       true,          true,     "Load increase: acceleration 150W"                      },
-    {     60,    1900.0f,      true,          true,     "Peak load: sustained 300W to trigger over-temp fault"  },
-    {    120,      0.0f,       false,         true,     "Ignition OFF: cool-down after over-temp fault"         },
-    {    160,     50.0f,       true,          true,     "Restart after over-temp cleared: nominal load"         },
-    {    190,     50.0f,       false,         true,     "Ignition OFF: clean shutdown"                          },
-    {    200,     50.0f,       true,          true,     "Ignition ON again: nominal load"                       },
-    {    220,     50.0f,       true,          false,    "Level fault: simulated water leak"                   },
+    {      5,    400.0f,       true,          true,     "Ignition ON: nominal cruise load 400W"                  },
+    {     30,    800.0f,       true,          true,     "Load increase: acceleration 800W"                      },
+    {     80,    2000.0f,      true,          true,     "Peak load: sustained 2000W to trigger over-temp fault"  },
+    {    130,      0.0f,       false,         true,     "Ignition OFF: cool-down after over-temp fault"         },
+    {    170,    400.0f,       true,          true,     "Restart after over-temp cleared: nominal load"         },
+    {    190,    400.0f,       false,         true,     "Ignition OFF: clean shutdown"                          },
+    {    200,    400.0f,       true,          true,     "Ignition ON again: nominal load"                       },
+    {    220,    400.0f,       true,          false,    "Level fault: simulated water leak"                   },
     {    230,      0.0f,       false,         true,     "Ignition OFF: level restored after leak"               },
-    {    245,     50.0f,       true,          true,     "Restart after level fault cleared"                     },
+    {    245,    400.0f,       true,          true,     "Restart after level fault cleared"                     },
     {    270,      0.0f,       false,         true,     "Final shutdown"                                        },
 };
 
@@ -117,10 +118,60 @@ float systemModel(float current_temp, float heat_load_w, uint8_t fan_percentage,
     return current_temp + net_power * dt / thermal_mass;
 }
 
-int main()
+struct ProgramArgs {
+    float setpoint;
+    float kp;
+    float ki;
+    float kd;
+};
+
+ProgramArgs parseArgs(int argc, char* argv[])
 {
-    Controller controller;
+    ProgramArgs args;
+    
+    CLI::App app{"Cooling Loop Simulation"};
+
+    app.add_option("--setpoint", args.setpoint, "Temperature setpoint (C)") ->default_val(SETPOINT_C);
+    app.add_option("--kp",       args.kp,       "PID proportional gain")    ->default_val(2.0f);
+    app.add_option("--ki",       args.ki,       "PID integral gain")        ->default_val(0.1f);
+    app.add_option("--kd",       args.kd,       "PID derivative gain")      ->default_val(0.5f);
+
+    if (argc == 1)
+    {
+        std::cout << "\nNo arguments provided, using default values:\n"
+            << "  --setpoint : " << args.setpoint << " C\n"
+            << "  --kp : " << args.kp << "\n"
+            << "  --ki : " << args.ki << "\n"
+            << "  --kd : " << args.kd << "\n"
+            << "\n use --help for available options.\n\n";
+    }
+
+    try {
+        app.parse(argc, argv);
+    }
+    catch (const CLI::CallForHelp& e) {
+        app.exit(e);    // prints help
+        exit(0);        // stops the program
+    }
+    catch (const CLI::ParseError& e) {
+        app.exit(e);    // prints error message
+        exit(1);        // stops the program with error code
+    }
+
+    return args;
+}
+
+int main(int argc, char* argv[])
+{
+    // Parse user arguments
+    ProgramArgs args = parseArgs(argc, argv);
+
+    // Set controller
+    Controller controller(args.kp, args.ki, args.kd);
+    controller.setSetpoint(args.setpoint);
+
     SensorInputs sensors;
+    
     std::cout << "===== INITIATING TEMPERATURE CONTROL SYSTEM SIMULATION ====\n";
     sensors.temp_c = AMBIENT_TEMP_C; // start with ambient temperature
     for (int t = 0; t <= SIMULATION_DURATION_S; t += 1)

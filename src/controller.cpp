@@ -8,9 +8,9 @@
 #include <iostream>
 #include <cmath> 
 
-Controller::Controller()
+Controller::Controller(float kp, float ki, float kd)
     : outputs_{ false, 0, false }   /*pump_on=false, fan_percentage= 0, fail_led=false */
-    , pid_(2.0f, 0.1f, 0.5f)  // Using some default values just in case user does not set them
+    , pid_(kp, ki, kd)  // Using values passed from command line
 {}
 
 // updateState
