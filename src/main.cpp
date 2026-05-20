@@ -23,7 +23,8 @@
 #include <iomanip>
 #include <chrono>
 #include <thread>
-#include "controller.h" 
+#include "controller.h"
+#include "can_bus.h"
 #include <CLI/CLI.hpp>
 
 // Simulation parameters
@@ -79,17 +80,30 @@ static const SimulationScenario& activeStep(int t_s) {
     return *active;
 }
 
-static void printStatus(int t_s, const SensorInputs& sensors, const ActuatorOutputs& outputs, Controller& controller) 
+static void printStatus(int t_s, CanBus& bus)
 {
+    float   temp    = CanBus::decodeFloat(bus.receive(CanId::TEMPERATURE));
+    uint8_t fan     = CanBus::decodeByte(bus.receive(CanId::FAN_CMD));
+    bool    pump    = CanBus::decodeByte(bus.receive(CanId::PUMP_CMD));
+    bool    ign     = CanBus::decodeByte(bus.receive(CanId::IGNITION));
+    bool    level   = CanBus::decodeByte(bus.receive(CanId::LEVEL_SWITCH)) == 0;
+    uint8_t state   = CanBus::decodeByte(bus.receive(CanId::SYSTEM_STATE));
+    uint8_t fault   = CanBus::decodeByte(bus.receive(CanId::FAULT_CODE));
+    float   sp      = CanBus::decodeFloat(bus.receive(CanId::SETPOINT_CMD));
+    float   kp      = CanBus::decodeFloat(bus.receive(CanId::KP_CMD));
+    float   ki      = CanBus::decodeFloat(bus.receive(CanId::KI_CMD));
+    float   kd      = CanBus::decodeFloat(bus.receive(CanId::KD_CMD));
+
     std::cout << std::fixed << std::setprecision(1)
     << "t=" << std::setw(3) << t_s << "s"
-    << "  State="    << std::setw(7) << std::left << stateLabel(controller.state())  << std::right
-    << "  Temp="     << std::setw(6) << sensors.temp_c << "C"
-    << "  Ign="      << std::setw(4) << (sensors.ignition_on ? "ON " : "OFF")
-    << "  Pump="     << std::setw(4) << (outputs.pump_on ? "ON " : "OFF")
-    << "  Fan="      << std::setw(3) << static_cast<int>(outputs.fan_percentage) << "%"
-    << "  Level="    << std::setw(4) << (sensors.level_ok ? "OK " : "LOW")
-    << "  System is: " << (controller.hasFault(sensors) ? "FAULTY" : "Clear of faults")
+    << "  State="    << std::setw(7) << std::left << stateLabel(static_cast<ControllerState>(state))  << std::right
+    << "  Temp="     << std::setw(6) << temp << "C"
+    << "  Ign="      << std::setw(4) << (ign ? "ON " : "OFF")
+    << "  Pump="     << std::setw(4) << (pump ? "ON " : "OFF")
+    << "  Fan="      << std::setw(3) << static_cast<int>(fan) << "%"
+    << "  Level="    << std::setw(4) << (level ? "OK " : "LOW")
+    << "  System is: " << (fault ? "FAULTY" : "Clear of faults")
+    << "  Controller Settings:  SP=" << sp << "C  Kp=" << kp << "  Ki=" << ki << "  Kd=" << kd
     << "\n";
 }
 
@@ -163,15 +177,46 @@ ProgramArgs parseArgs(int argc, char* argv[])
 
 int main(int argc, char* argv[])
 {
+    ///////////////////////////////////////////////////////////////
+    // 1. Emulating user sending the parameters to the PID controller
+
     // Parse user arguments
     ProgramArgs args = parseArgs(argc, argv);
+    
+    // send them to the controller
+    CanBus bus;
 
-    // Set controller
-    Controller controller(args.kp, args.ki, args.kd);
-    controller.setSetpoint(args.setpoint);
+    std::cout << "\n[CAN] Supervisory node updating PID parameters\n";
+    bus.send(CanBus::makeFloatFrame(CanId::SETPOINT_CMD, args.setpoint));
+    bus.send(CanBus::makeFloatFrame(CanId::KP_CMD, args.kp));
+    bus.send(CanBus::makeFloatFrame(CanId::KI_CMD, args.ki));
+    bus.send(CanBus::makeFloatFrame(CanId::KD_CMD, args.kd));
+
+    // simulate some time passed until receive
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    ///////////////////////////////////////////////////////////////
+    // 2. Emulating controller receiving parameters from the user
+
+    // Set controller : Apply parameter updates if values changed on the bus
+    float new_sp = CanBus::decodeFloat(bus.receive(CanId::SETPOINT_CMD));
+    float new_kp = CanBus::decodeFloat(bus.receive(CanId::KP_CMD));
+    float new_ki = CanBus::decodeFloat(bus.receive(CanId::KI_CMD));
+    float new_kd = CanBus::decodeFloat(bus.receive(CanId::KD_CMD));
+    
+    // starting controller with some default values
+    Controller controller(2.0f, 0.1f, 0.5f);
+    if (new_sp != controller.setpoint())
+        controller.setSetpoint(new_sp);
+
+    if (new_kp != controller.kp() ||
+        new_ki != controller.ki() ||
+        new_kd != controller.kd())
+        controller.setGains(new_kp, new_ki, new_kd);
 
     SensorInputs sensors;
-    
+
+    ///////////////////////////////////////////////////////////////
+    // 3. Running Temperature control loop
     std::cout << "===== INITIATING TEMPERATURE CONTROL SYSTEM SIMULATION ====\n";
     sensors.temp_c = AMBIENT_TEMP_C; // start with ambient temperature
     for (int t = 0; t <= SIMULATION_DURATION_S; t += 1)
@@ -187,12 +232,24 @@ int main(int argc, char* argv[])
         controller.updateState(sensors);
         controller.updateOutputs(sensors);
 
-        // Print one line of telemetry per cycle
-        printStatus(t, sensors, controller.outputs(), controller);
+        // Publish sensor and actuator data onto the CAN bus
+        bus.send(CanBus::makeFloatFrame(CanId::TEMPERATURE, sensors.temp_c));
+        bus.send(CanBus::makeByteFrame(CanId::IGNITION, sensors.ignition_on ? 1 : 0));
+        bus.send(CanBus::makeByteFrame(CanId::LEVEL_SWITCH, sensors.level_ok    ? 0 : 1));
+        bus.send(CanBus::makeByteFrame(CanId::PUMP_CMD, controller.outputs().pump_on));
+        bus.send(CanBus::makeByteFrame(CanId::FAN_CMD, controller.outputs().fan_percentage));
+        bus.send(CanBus::makeByteFrame(CanId::SYSTEM_STATE, static_cast<uint8_t>(controller.state())));
+        bus.send(CanBus::makeByteFrame(CanId::FAULT_CODE, controller.hasFault(sensors) ? 1 : 0));
+        bus.send(CanBus::makeFloatFrame(CanId::SETPOINT_CMD, controller.setpoint()));
+        bus.send(CanBus::makeFloatFrame(CanId::KP_CMD, controller.kp()));
+        bus.send(CanBus::makeFloatFrame(CanId::KI_CMD, controller.ki()));
+        bus.send(CanBus::makeFloatFrame(CanId::KD_CMD, controller.kd()));
+
+        // simulate some time passed until receive
+        printStatus(t, bus);
 
         // Small sleep so the output is readable in a terminal
         std::this_thread::sleep_for(std::chrono::milliseconds(100));
-
     }
     return 0;
 }

@@ -143,3 +143,8 @@ bool Controller::hasFault(const SensorInputs& sensors) // return true if there w
 
     return false;
 }
+
+void Controller::setGains(float kp, float ki, float kd)
+{
+    pid_ = Pid(kp, ki, kd);
+}

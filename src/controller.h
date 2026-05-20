@@ -9,6 +9,7 @@
 #include "sensors.h"
 #include "actuators.h"
 #include "pid.h"
+#include "can_bus.h"
 #include <string>
 
 
@@ -39,11 +40,15 @@ public:
 
     ControllerState state() const { return state_; }
     const ActuatorOutputs& outputs() const { return outputs_; }
+    float setpoint() const { return setpoint_; }
+    float kp() const { return pid_.kp(); }
+    float ki() const { return pid_.ki(); }
+    float kd() const { return pid_.kd(); }
     void setSetpoint(float setpoint) { setpoint_ = setpoint; }
     void updateState(const SensorInputs& sensors); // Call once per control cycle
     void updateOutputs(const SensorInputs& sensors); // Call once per control cycle
     static uint8_t temperatureToFanSpeed(float temperature_c); // fan speed controlled by the temperature
     bool hasFault(const SensorInputs& sensors); // return true if there was a fault
-
+    void setGains(float kp, float ki, float kd);
 };
 

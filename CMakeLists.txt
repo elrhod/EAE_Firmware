@@ -20,6 +20,7 @@ add_executable(cooling_loop
     src/main.cpp
     src/controller.cpp
     src/pid.cpp
+    src/can_bus.cpp
 )
 
 target_include_directories(cooling_loop PRIVATE src/)

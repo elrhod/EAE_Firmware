@@ -13,7 +13,10 @@ public:
 
     float compute(float setpoint, float current_temp, float dt); // Run 1 interation of control
     void reset(); 
-
+    float kp() const { return kp_; }
+    float ki() const { return ki_; }
+    float kd() const { return kd_; }
+    
 private:
     float kp_, ki_, kd_; // controller gain settings
     float integral_;     // accumulated error
