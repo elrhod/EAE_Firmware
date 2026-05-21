@@ -10,7 +10,6 @@
 void CanBus::send(const CanFrame& frame)
 {
     latest_frames_[frame.id] = frame;
-    new_flag_[frame.id] = true;
 }
 
 // Retrieve the latest frame for ID

@@ -47,8 +47,6 @@ public:
     void send(const CanFrame& frame);
     // Receive the latest frame for a given ID. 
     CanFrame receive(uint32_t id) const;
-    // Indicates if the ID has new data received.
-    bool hasNew(uint32_t id) const;
     // Encode a float into a 4-byte frame
     static CanFrame makeFloatFrame(uint32_t id, float value);
     // Encode a single byte into a 1-byte frame
@@ -61,5 +59,4 @@ public:
 private:
     // Stores the latest frame for each ID
     std::map<uint32_t, CanFrame> latest_frames_;
-    std::map<uint32_t, bool> new_flag_;
 };
